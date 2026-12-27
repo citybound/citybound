@@ -11,8 +11,8 @@ import { Intent } from '../wasm32-unknown-unknown/release/cb_browser_ui';
 import { useInputBinding } from '../browser_utils/Utils';
 
 export function PlanningMenu(
-    { state, currentProject, setCurrentProject, planningMode, setPlanningMode, intent, setIntent }:
-        { state: SharedState, currentProject: string | null, setCurrentProject: (project: string) => void, intent: Intent | null, setIntent: (intent: Intent | null) => void, planningMode: 'roads' | 'zoning' | null, setPlanningMode: (mode: 'roads' | 'zoning' | null) => void }) {
+    { state, currentProject, setCurrentProject, planningMode, setPlanningMode, intent, setIntent, finishGesture }:
+        { state: SharedState, currentProject: string | null, setCurrentProject: (project: string) => void, intent: Intent | null, setIntent: (intent: Intent | null) => void, planningMode: 'roads' | 'zoning' | null, setPlanningMode: (mode: 'roads' | 'zoning' | null) => void, finishGesture: () => void }) {
 
     const startNewProject = useCallback(() => {
         const projectId = uuid();
@@ -27,28 +27,23 @@ export function PlanningMenu(
         setCurrentProject(null);
     }, [currentProject, setCurrentProject]);
 
+    const project = state.planning.projects[currentProject];
+    const canUndo = !!project?.undoable_history.length;
+    const canRedo = !!project?.redoable_history.length;
+
     const undo = useCallback(() => {
-        if (currentProject) {
-            cbRustBrowser.undo(currentProject);
-            if (oldState.planning.canvasMode.currentGesture) {
-                const project = oldState.planning.projects[currentProject];
-                const lastHistoryStep = project && project.undoable_history[project.undoable_history.length - 2];
-                if (!lastHistoryStep || !lastHistoryStep.gestures[oldState.planning.canvasMode.currentGesture]) {
-                    return update(oldState, {
-                        planning: {
-                            canvasMode: {
-                                $unset: ['currentGesture', 'previousClick']
-                            }
-                        }
-                    });
-                }
-            }
+        if (canUndo) {
+            window.cbRustBrowser.undo(currentProject);
+            finishGesture();
         }
-    }, [currentProject]);
+    }, [canUndo, currentProject, finishGesture]);
 
     const redo = useCallback(() => {
-        if (currentProject) cbRustBrowser.redo(currentProject);
-    }, [currentProject]);
+        if (canRedo) {
+            window.cbRustBrowser.redo(currentProject);
+            finishGesture();
+        }
+    }, [canRedo, currentProject, finishGesture]);
 
     useInputBinding({
         [state.settings.planning.implementProjectKey.key]: implementProject,
@@ -85,10 +80,10 @@ export function PlanningMenu(
 
         <Toolbar id="planning-history-toolbar"
             options={{
-                undo: { description: "Undo", disabled: !state.planning.projects[currentProject] || !state.planning.projects[currentProject].undoable_history.length },
-                redo: { description: "Redo", disabled: !state.planning.projects[currentProject] || !state.planning.projects[currentProject].redoable_history.length },
+                undo: { description: "Undo", disabled: !canUndo },
+                redo: { description: "Redo", disabled: !canRedo },
             }}
-            onChange={value => value == "undo" ? undo : redo}
+            onChange={value => value === "undo" ? undo() : redo()}
         />
 
         {currentProject &&

@@ -56,9 +56,9 @@ export function ControlPoints({ state, currentProject, planningMode, editedGestu
     state: SharedState;
     currentProject: string;
     planningMode: string;
-    editedGesture: boolean;
+    editedGesture: string | null;
     setState: SetSharedState;
-    setEditedGesture: (string) => void;
+    setEditedGesture: (gestureId: string) => void;
     setAddToEnd: (bolean) => void;
 }) {
     return <>
