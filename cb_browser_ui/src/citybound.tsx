@@ -61,6 +61,8 @@ declare module '../target/wasm32-unknown-unknown/release/cb_browser_ui' {
 
     export default interface CBRustAPI {
         start(): void;
+        undo(projectId: string): void;
+        redo(projectId: string): void;
 
         set_intent(projectId: string, gestureId: string, intent: Intent, doneAdding: boolean);
 
