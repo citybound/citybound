@@ -1,19 +1,15 @@
-const util = require('util');
 const { execSync, spawnSync } = require('child_process');
 
 const NIGHTLY_VERSION = "nightly-2020-03-10";
 const NIGHTLY_VERSION_BROWSER = "nightly-2020-03-10";
 const CARGO_WEB_VERSION = "0.6.24";
+const nightlyHost = {
+    win32: "x86_64-pc-windows-msvc",
+    darwin: "x86_64-apple-darwin",
+}[process.platform] || "x86_64-unknown-linux-gnu";
 let quiet = process.argv[2] == "-q";
 
-let rustupV;
-try {
-    rustupV = execSync('rustup --version', { encoding: 'utf8' });
-} catch (e) {
-    rustupV = undefined
-}
-
-if (rustupV && rustupV.startsWith("rustup")) {
+if (spawnSync("rustup", ["--version"]).status === 0) {
     !quiet && console.log("Rustup installed ✅ (OK)");
 } else {
     console.log("Rustup missing! 🛑 (FAIL)");
@@ -21,40 +17,28 @@ if (rustupV && rustupV.startsWith("rustup")) {
     process.exit(1);
 }
 
+function activeRustToolchain() {
+    const result = spawnSync("rustup", ["show", "active-toolchain"], { encoding: 'utf8' });
+    return result.status === 0 ? result.stdout.trim().split(/\s+/, 1)[0] : "";
+}
+
 function ensureRustNightly(nightly) {
-    let rustupShow = execSync('rustup show', { encoding: 'utf8' });
-
-    let activeToolchains = (rustupShow.match(/^(.+?)\s+\(directory override(.+?)$/m) || [null, null])[1];
-
-    if (activeToolchains && activeToolchains.includes(nightly)) {
-        !quiet && console.log("Correct rust nightly set up ✅ (OK)");
-        correctToolchain = true;
-    } else {
+    const fullVersion = nightly + "-" + nightlyHost;
+    const activeToolchain = activeRustToolchain();
+    if (activeToolchain !== fullVersion) {
         console.log("Wrong version of rust set up ❗️(!)");
-        console.log(rustupShow.split(/\n/g).map(s => " | " + s).join("\n"));
+        console.log("Active toolchain: " + (activeToolchain || "(none)"));
         console.log("🔧 Overriding with correct nightly (only for this directory)...");
-        const nightlySuffix = process.platform === "win32"
-            ? "-x86_64-pc-windows-msvc"
-            : (process.platform === "darwin"
-                ? "-x86_64-apple-darwin"
-                : "-x86_64-unknown-linux-gnu");
-        const fullVersion = nightly + nightlySuffix;
         console.log("> rustup override set " + fullVersion);
-        spawnSync("rustup", ["override", "set", fullVersion], { stdio: 'inherit' });
+        const override = spawnSync("rustup", ["override", "set", fullVersion], { stdio: 'inherit' });
         quiet = false;
 
-        let rustupShow2 = execSync('rustup show', { encoding: 'utf8' });
-
-        let activeToolchains2 = (rustupShow2.match(/^(.+?)\s+\(directory override(.+?)$/m) || [null, null])[1];
-        if (activeToolchains2 && activeToolchains2.includes(nightly)) {
-            !quiet && console.log("Correct rust nightly set up ✅ (OK)");
-        } else {
+        if (override.status !== 0 || activeRustToolchain() !== fullVersion) {
             console.log("Failed to install correct toolchain 🛑 (FAIL)");
-            console.log("rustup show output:");
-            console.log(rustupShow2);
             process.exit(1);
         }
     }
+    !quiet && console.log("Correct rust nightly set up ✅ (OK)");
 }
 
 !quiet && console.log("Checking rust nightly for simulation");
@@ -113,10 +97,10 @@ if (checkCargoWeb(CARGO_WEB_VERSION)) {
 process.chdir('..');
 
 !quiet && console.log("🔧 Ensuring linting tools are installed...");
-spawnSync("rustup", ["component", "add", "rustfmt-preview", "--toolchain", NIGHTLY_VERSION],
+spawnSync("rustup", ["component", "add", "rustfmt-preview", "--toolchain", NIGHTLY_VERSION + "-" + nightlyHost],
     { stdio: quiet ? 'ignore' : 'inherit' }
 );
-spawnSync("rustup", ["component", "add", "clippy-preview", "--toolchain", NIGHTLY_VERSION],
+spawnSync("rustup", ["component", "add", "clippy-preview", "--toolchain", NIGHTLY_VERSION + "-" + nightlyHost],
     { stdio: quiet ? 'ignore' : 'inherit' }
 );
 !quiet && console.log("Linting tools set up ✅ (OK)");

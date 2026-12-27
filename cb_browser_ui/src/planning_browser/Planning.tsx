@@ -1,6 +1,6 @@
 import { PlanningMenu } from './PlanningMenu';
 import * as React from 'react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import GestureCanvas from './GestureCanvas';
 import { SharedState, SetSharedState } from '../citybound';
 import { Intent } from '../wasm32-unknown-unknown/release/cb_browser_ui';
@@ -44,6 +44,7 @@ export type PlanningSharedState = {
     projects: {
         [projectId: string]: {
             undoable_history: Project[]
+            redoable_history: Project[]
             ongoing: Project
         }
     },
@@ -99,8 +100,14 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
         (newProject) => props.setState(oldState => update(oldState, { planning: { currentProject: { $set: newProject } } }))
     ]
     const [addToEnd, setAddToEnd] = useState<boolean>(true);
-    const [editedGesture, setEditedGesture] = useState<boolean>(false);
+    const [editedGesture, setEditedGesture] = useState<string | null>(null);
+    const [previousClick, setPreviousClick] = useState<[number, number, number] | null>(null);
     const [intent, setIntent] = useState<Intent | null>(null);
+
+    const finishGesture = useCallback(() => {
+        setEditedGesture(null);
+        setPreviousClick(null);
+    }, []);
 
     const { state, setState } = props;
     return <>
@@ -117,6 +124,9 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
                 intent={intent}
                 addToEnd={addToEnd}
                 setAddToEnd={setAddToEnd}
+                previousClick={previousClick}
+                setPreviousClick={setPreviousClick}
+                finishGesture={finishGesture}
             />
 
             <RoadPlanningLayers state={state} />
@@ -130,6 +140,7 @@ export function PlanningUI(props: { state: SharedState, setState: SetSharedState
             currentProject={currentProject}
             setCurrentProject={setCurrentProject}
             intent={intent}
-            setIntent={setIntent} />
+            setIntent={setIntent}
+            finishGesture={finishGesture} />
     </>
 }
